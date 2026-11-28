@@ -101,7 +101,6 @@ export default function CRM() {
   }, [selectedConv?.id]);
 
   useEffect(() => {
-    // Timeout para asegurar que el DOM se haya actualizado antes de scrollear
     setTimeout(() => {
       chatBottomRef.current?.scrollIntoView({ behavior: 'smooth' });
     }, 100);
@@ -130,10 +129,8 @@ export default function CRM() {
 
     if (!window.confirm(msg)) return;
 
-    // Actualizamos la UI al instante
     setConversations((prev) => prev.map((c) => ({ ...c, botActive: !turnOff })));
 
-    // Mandamos la orden masiva a la base de datos
     try {
       const updates = conversations.map((c) =>
         fetch('/api/conversations', {
@@ -181,7 +178,9 @@ export default function CRM() {
     e.preventDefault();
     if (!inputReply.trim() || !selectedConv) return;
 
-    const text = inputReply.trim();
+    const text = inputReply.replace(/\s+$/, '');
+    if (!text) return;
+
     setInputReply('');
     const targetPhone = selectedConv.phone || selectedConv.jid;
     const targetJid = selectedConv.jid;
@@ -192,7 +191,7 @@ export default function CRM() {
         String(c.id) === String(selectedConv.id)
           ? {
               ...c,
-              lastMessage: text,
+              lastMessage: text.replace(/\n+/g, ' '),
               messages: [...(c.messages || []), { id: Date.now(), sender: 'me', text, time: now }],
             }
           : c
@@ -208,10 +207,31 @@ export default function CRM() {
       await fetch('/api/conversations', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: selectedConv.id, lastMessage: text }),
+        body: JSON.stringify({ id: selectedConv.id, lastMessage: text.replace(/\n+/g, ' ') }),
       });
     } catch (err) {
       console.error('Error enviando:', err);
+    }
+  };
+
+  const handleComposerKeyDown = (e) => {
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      const el = e.currentTarget;
+      const start = el.selectionStart;
+      const end = el.selectionEnd;
+      const indent = '    ';
+      const nextValue = inputReply.slice(0, start) + indent + inputReply.slice(end);
+      setInputReply(nextValue);
+      requestAnimationFrame(() => {
+        el.selectionStart = el.selectionEnd = start + indent.length;
+      });
+      return;
+    }
+
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      handleSend(e);
     }
   };
 
@@ -238,7 +258,7 @@ export default function CRM() {
           contactId: selectedConv.id, phone: selectedConv.phone, jid: selectedConv.jid,
           filename: file.name, mimeType: file.type || 'application/octet-stream',
           data: encoded,
-          caption: inputReply.trim()
+          caption: inputReply.replace(/\s+$/, '')
         })
       });
       const payload = await response.json();
@@ -461,7 +481,6 @@ export default function CRM() {
             </div>
           </div>
 
-          {/* ÁREA DE MENSAJES CORREGIDA */}
           <div className="dcam-messages" style={styles.messagesArea}>
             {(!selectedConv.messages || selectedConv.messages.length === 0) && (
               <div style={styles.emptyChat}>
@@ -514,17 +533,20 @@ export default function CRM() {
               onChange={sendAttachment} />
             <button type="button" title="Adjuntar imagen, audio o documento"
               onClick={() => attachmentInputRef.current?.click()}
-              disabled={sendingFile} style={{ ...styles.btnSend, width: 39, background: 'rgba(139,92,246,0.15)', border: '1px solid rgba(139,92,246,0.4)' }}>
+              disabled={sendingFile} style={{ ...styles.btnSend, width: 39, height: 44, background: 'rgba(139,92,246,0.15)', border: '1px solid rgba(139,92,246,0.4)' }}>
               {sendingFile ? '…' : '📎'}
             </button>
-            <input
-              type="text"
-              placeholder="Escribí un mensaje..."
+            <textarea
+              rows={2}
+              lang="es"
+              spellCheck={true}
+              placeholder="Escribí un mensaje... (Enter envía, Shift+Enter salto, Tab sangría)"
               value={inputReply}
               onChange={(e) => setInputReply(e.target.value)}
+              onKeyDown={handleComposerKeyDown}
               style={styles.inputMessage}
             />
-            <button type="submit" style={styles.btnSend} disabled={!inputReply.trim()}>
+            <button type="submit" style={{ ...styles.btnSend, height: 44 }} disabled={!inputReply.trim()}>
               ➤
             </button>
           </form>
@@ -633,6 +655,8 @@ export default function CRM() {
         </Field>
         <Field label="Notas Operativas">
           <textarea
+            lang="es"
+            spellCheck={true}
             value={formData.notes || ''}
             onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
             style={styles.fieldTextarea}
@@ -827,15 +851,15 @@ const styles = {
     overflow: 'hidden',
     position: 'relative',
   },
-responsiveGrid: {
-  flex: 1,
-  display: 'flex',
-  flexDirection: 'row',
-  minHeight: 0,
-  overflow: 'hidden',
-  zIndex: 1,
-  position: 'relative',
-},
+  responsiveGrid: {
+    flex: 1,
+    display: 'flex',
+    flexDirection: 'row',
+    minHeight: 0,
+    overflow: 'hidden',
+    zIndex: 1,
+    position: 'relative',
+  },
   bgGlow1: {
     position: 'fixed',
     top: '-20%',
@@ -965,25 +989,25 @@ responsiveGrid: {
   },
   btnMobile: { padding: '8px 10px', fontSize: '16px' },
 
-  colInboxBg: { 
-    background: 'rgba(10,15,28,0.6)', 
-    backdropFilter: 'blur(10px)', 
+  colInboxBg: {
+    background: 'rgba(10,15,28,0.6)',
+    backdropFilter: 'blur(10px)',
     flexDirection: 'column',
     width: 'clamp(270px,23vw,370px)',
     borderRight: '1px solid rgba(51,65,85,0.4)'
   },
-colChatBg: { 
-  background: 'rgba(5,7,13,0.4)', 
-  flexDirection: 'column',
-  flex: 1,
-  minWidth: 0,
-  minHeight: 0,
-  borderRight: '1px solid rgba(51,65,85,0.4)',
-  overflow: 'hidden'
-},
-  colFormBg: { 
-    background: 'rgba(10,15,28,0.6)', 
-    backdropFilter: 'blur(10px)', 
+  colChatBg: {
+    background: 'rgba(5,7,13,0.4)',
+    flexDirection: 'column',
+    flex: 1,
+    minWidth: 0,
+    minHeight: 0,
+    borderRight: '1px solid rgba(51,65,85,0.4)',
+    overflow: 'hidden'
+  },
+  colFormBg: {
+    background: 'rgba(10,15,28,0.6)',
+    backdropFilter: 'blur(10px)',
     flexDirection: 'column',
     width: 'clamp(310px,26vw,410px)'
   },
@@ -1102,39 +1126,47 @@ colChatBg: {
     cursor: 'pointer',
   },
   btnToggleBot: { border: '1px solid', padding: '7px 14px', borderRadius: '8px', fontSize: '11.5px', fontWeight: 700, cursor: 'pointer' },
-messagesArea: {
-  flex: '1 1 0',
-  minHeight: 0,
-  overflowY: 'scroll',
-  overflowX: 'hidden',
-  WebkitOverflowScrolling: 'touch',
-  padding: '20px 16px',
-  display: 'flex',
-  flexDirection: 'column',
-  gap: '12px',
-},
+  messagesArea: {
+    flex: '1 1 0',
+    minHeight: 0,
+    overflowY: 'scroll',
+    overflowX: 'hidden',
+    WebkitOverflowScrolling: 'touch',
+    padding: '20px 16px',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '12px',
+  },
   emptyChat: { flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: '#64748b' },
   bubble: { maxWidth: '78%', padding: '11px 15px', borderRadius: '16px' },
   bubbleTime: { display: 'block', textAlign: 'right', fontSize: '9.5px', color: 'rgba(255,255,255,0.5)', marginTop: '5px' },
   chatInputBar: {
-    padding: '12px 16px',
-    paddingBottom: 'calc(12px + env(safe-area-inset-bottom, 0px))',
+    padding: '10px 16px',
+    paddingBottom: 'calc(10px + env(safe-area-inset-bottom, 0px))',
     background: 'rgba(15,23,42,0.7)',
     borderTop: '1px solid rgba(51,65,85,0.4)',
     display: 'flex',
+    alignItems: 'flex-end',
     gap: '12px',
     flexShrink: 0,
-    height: '70px'
+    minHeight: '70px',
+    height: 'auto',
   },
   inputMessage: {
     flex: 1,
-    padding: '12px 16px',
+    padding: '10px 14px',
     background: 'rgba(30,41,59,0.5)',
     border: '1px solid rgba(51,65,85,0.6)',
     borderRadius: '12px',
     color: '#e2e8f0',
     outline: 'none',
     minWidth: 0,
+    minHeight: '44px',
+    maxHeight: '140px',
+    resize: 'vertical',
+    lineHeight: 1.45,
+    fontFamily: 'inherit',
+    whiteSpace: 'pre-wrap',
   },
   btnSend: {
     width: '46px',
