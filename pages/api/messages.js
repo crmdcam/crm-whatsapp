@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 
-const supabaseUrl = process.env.SUPABASE_URL || 'https://jcnsepbalxyscxrsyade.supabase.co';
-const supabaseKey = process.env.SUPABASE_KEY || 'sb_publishable_kVLvltX-K4yGF2VRPaGDaA_KBkmT78W';
+const supabaseUrl = process.env.SUPABASE_URL || 'https://lfvgqwkabljdfuuirxkr.supabase.co';
+const supabaseKey = process.env.SUPABASE_KEY || 'sb_publishable_8cnNbaGXgZttbKRXUs5rZA_YFNQ2qfV';
 const supabase = createClient(supabaseUrl, supabaseKey);
 
 const RENDER_SEND_URL = 'https://whatsapp-server-qr.onrender.com/send-message';
